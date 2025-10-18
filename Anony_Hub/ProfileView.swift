@@ -13,11 +13,13 @@ struct ProfileView: View {
                 .font(.title3).bold()
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image(systemName: "theatermasks.circle.fill")
+            // ✅ Show the selected avatar image (not a system symbol)
+            Image(state.profileImage)
                 .resizable()
-                .scaledToFit()
-                .frame(width: 90, height: 90)
-                .foregroundStyle(.gray)
+                .scaledToFill()
+                .frame(width: 96, height: 96)
+                .clipShape(Circle())
+                .shadow(radius: 3)
                 .padding(.top, 8)
 
             HStack {
@@ -32,7 +34,7 @@ struct ProfileView: View {
                 }
             }
 
-            // HISTORY (push list of rooms created by me)
+            // History
             NavigationLink {
                 HistoryListView(rooms: myRooms)
             } label: {
@@ -62,8 +64,8 @@ struct ProfileView: View {
         .padding()
         .navigationTitle("Profile")
         .sheet(isPresented: $showEdit) {
-            // Replace with your real edit sheet if you have one
-            Text("Edit Profile Coming Soon").padding()
+            EditProfileSheet()              // only avatar editing
+                .environmentObject(state)
         }
     }
 }
