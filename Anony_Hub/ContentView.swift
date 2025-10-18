@@ -1,24 +1,23 @@
-//
-//  ContentView.swift
-//  Anony_Hub
-//
-//  Created by Jayden on 17/10/2568 BE.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var state: AppState
+    @AppStorage("app.isDarkMode") private var isDark = false
+
+    init() {
+        _state = StateObject(wrappedValue: AppState())   // robust init
+    }
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            if state.isLoggedIn {
+                MainTabView().environmentObject(state)
+            } else {
+                AuthView().environmentObject(state)
+            }
         }
-        .padding()
+        .preferredColorScheme(isDark ? .dark : .light)
     }
 }
 
-#Preview {
-    ContentView()
-}
+#Preview { ContentView() }
