@@ -1,57 +1,49 @@
-//
-//  PostRow.swift
-//  Anony_Hub
-//
-//  Created by Siva Paoren on 18/10/2568 BE.
-//
-
 import SwiftUI
 
 struct PostRow: View {
-    @EnvironmentObject var state: AppState
-    @Binding var post: Post
+    let post: LocalStore.Post
+    let onLike: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Header
-            HStack {
-                Image(post.profileImage)
+        VStack(alignment: .leading, spacing: 8) {
+
+            // Avatar + author + trailing meta (likes/comments)
+            HStack(alignment: .top, spacing: 12) {
+                Image(post.profileImage) // a2/a3/a4
                     .resizable()
                     .scaledToFill()
                     .frame(width: 36, height: 36)
                     .clipShape(Circle())
 
-                Text(post.author)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-
-                Spacer()
-
-                Image(systemName: "ellipsis")
-                    .foregroundStyle(.secondary)
-            }
-
-            // Post text (one or two lines for the list row)
-            Text(post.text)
-                .font(.body)
-                .foregroundColor(.primary)
-                .lineLimit(3)
-
-            // Actions
-            HStack(spacing: 24) {
-                Button {
-                    state.toggleLike(on: post.id, actor: state.username)
-                } label: {
-                    Label("\(post.likes)", systemImage: post.liked ? "heart.fill" : "heart")
-                        .foregroundStyle(post.liked ? .red : .secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(post.author).bold()
+                    Text(post.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
                 }
-                .buttonStyle(.plain)
 
-                Label("\(post.comments.count)", systemImage: "text.bubble")
+                Spacer(minLength: 12)
+
+                // ➜ Same style as Post Detail (caption + secondary)
+                HStack(spacing: 16) {
+                    Button(action: onLike) {
+                        Label("\(post.likes)", systemImage: post.likedByMe ? "heart.fill" : "heart")
+                    }
+                    .buttonStyle(.borderless)            // IMPORTANT in a List/NavigationLink
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+
+                    Label("\(post.comments.count)", systemImage: "text.bubble")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .font(.caption)
+
+            Divider().opacity(0.3)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())         // so taps anywhere select the row
     }
 }

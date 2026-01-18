@@ -1,17 +1,16 @@
-//
-//  Anony_HubApp.swift
-//  Anony_Hub
-//
-//  Created by Jayden on 17/10/2568 BE.
-//
-
 import SwiftUI
 
 @main
 struct Anony_HubApp: App {
+    @StateObject private var authVM = AuthViewModel()
+    @StateObject private var appState = AppState()   // ⬅️ provide AppState once at the root
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(authVM)
+                .environmentObject(appState)         // ⬅️ make it available to all views
+                .font(.custom("HelveticaNeue-Medium", size: 16))
         }
     }
 }

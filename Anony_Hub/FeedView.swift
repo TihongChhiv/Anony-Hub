@@ -1,20 +1,25 @@
 import SwiftUI
 
 struct FeedView: View {
-    @EnvironmentObject var state: AppState
-    let room: Room
+    @EnvironmentObject var auth: AuthViewModel
+    let room: LocalStore.Room
+    @ObservedObject var feedVM: FeedViewModel
     @State private var showNewPost = false
+
+    private var roomPosts: [LocalStore.Post] {
+        feedVM.posts.filter { $0.roomId == room.id }
+    }
 
     var body: some View {
         List {
-            Section {
-                ForEach(state.posts) { post in
-                    NavigationLink {
-                        // PostDetailView expects a value (not a Binding)
-                        PostDetailView(post: post)
-                    } label: {
-                        // Row gets a Binding so likes/comments update live
-                        PostRow(post: postBinding(post))
+            ForEach(roomPosts) { post in
+                NavigationLink {
+                    PostDetailView(feedVM: feedVM, post: post, room: room)
+                } label: {
+                    PostRow(post: post) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.75)) {
+                            feedVM.likeToggle(postId: post.id, actor: auth.username)
+                        }
                     }
                 }
             }
@@ -23,26 +28,16 @@ struct FeedView: View {
         .navigationTitle(room.title.uppercased())
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showNewPost = true } label: {
-                    Image(systemName: "plus.circle")
-                }
-                .accessibilityLabel("Create Post")
+                Button { showNewPost = true } label: { Image(systemName: "plus.circle") }
             }
         }
         .sheet(isPresented: $showNewPost) {
             NewPostSheet { text in
-                state.createPost(text: text)
+                feedVM.newPost(roomId: room.id,
+                               author: auth.username,
+                               avatar: auth.avatar,   // use current avatar
+                               text: text)
             }
-        }
-    }
-
-    // Convert an element of the posts array to a Binding<Post>
-    private func postBinding(_ post: Post) -> Binding<Post> {
-        if let idx = state.posts.firstIndex(where: { $0.id == post.id }) {
-            return $state.posts[idx]
-        } else {
-            // Fallback to a constant to avoid crashes if the post disappears
-            return .constant(post)
         }
     }
 }

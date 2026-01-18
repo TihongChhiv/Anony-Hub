@@ -1,15 +1,20 @@
 import SwiftUI
-import PhotosUI
 
 struct HomeView: View {
-    @EnvironmentObject var state: AppState
+    @EnvironmentObject var auth: AuthViewModel
+    @StateObject var vm = HomeViewModel()          // owns rooms & create/delete logic
+    let feedVM: FeedViewModel                      // shared instance from MainTabView
     @State private var showingCreate = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                ForEach(state.rooms) { room in
-                    RoomCard(room: room)
+                ForEach(vm.rooms) { room in
+                    RoomCard(
+                        room: room,
+                        feedVM: feedVM,
+                        onDelete: { vm.deleteRoom(roomID: room.id) }   // ✅ call object, not Binding
+                    )
                 }
             }
             .padding(.vertical, 8)
@@ -24,12 +29,19 @@ struct HomeView: View {
                 .accessibilityLabel("Create Room")
             }
         }
-        .sheet(isPresented: $showingCreate) { CreateRoomSheet() }
+        // Present the sheet with env objects; the sheet will call vm.createRoom(...)
+        .sheet(isPresented: $showingCreate) {
+            CreateRoomSheet()
+                .environmentObject(auth)
+                .environmentObject(vm)
+        }
     }
 }
 
 struct RoomCard: View {
-    let room: Room
+    let room: LocalStore.Room
+    let feedVM: FeedViewModel
+    var onDelete: () -> Void
 
     var body: some View {
         ZStack {
@@ -38,6 +50,7 @@ struct RoomCard: View {
                 .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
 
             HStack(spacing: 12) {
+                // Thumbnail (custom image if present; else asset)
                 Group {
                     if let data = room.imageData, let ui = UIImage(data: data) {
                         Image(uiImage: ui).resizable().scaledToFill()
@@ -53,11 +66,15 @@ struct RoomCard: View {
                     Text(room.title).fontWeight(.semibold)
                     Text(room.subtitle).font(.caption).foregroundStyle(.secondary)
                 }
+
                 Spacer()
 
-                NavigationLink { FeedView(room: room) } label: {
+                NavigationLink {
+                    FeedView(room: room, feedVM: feedVM)
+                } label: {
                     Text("Join")
-                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                         .background(Color.blue, in: Capsule())
                         .foregroundStyle(.white)
                 }
@@ -65,5 +82,10 @@ struct RoomCard: View {
             .padding()
         }
         .frame(height: 88)
+        .contextMenu {
+            Button(role: .destructive) { onDelete() } label: {
+                Label("Delete Room", systemImage: "trash")
+            }
+        }
     }
 }

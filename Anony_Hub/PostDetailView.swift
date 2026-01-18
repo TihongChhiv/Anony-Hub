@@ -1,22 +1,16 @@
 import SwiftUI
 
 struct PostDetailView: View {
-    @EnvironmentObject var state: AppState
+    @EnvironmentObject var auth: AuthViewModel
+    @ObservedObject var feedVM: FeedViewModel
 
-    /// Keep the originally selected post (for id); we’ll always render the live copy from `state`.
-    let post: Post
+    let post: LocalStore.Post
+    let room: LocalStore.Room
 
-    // Reporting
-    @State private var showReportPostAlert = false
-    @State private var commentToReport: Comment? = nil
-
-    // Comment input
-    @State private var commentText = ""
-
-    // Convenience to always show the latest post state
-    private var currentPost: Post {
-        state.posts.first(where: { $0.id == post.id }) ?? post
-    }
+    @State private var commentText: String = ""
+    @State private var showReport: Bool = false
+    /// ("post", nil) or ("comment", some UUID)
+    @State private var reportTarget: (type: String, commentId: UUID?)? = nil
 
     var body: some View {
         ScrollView {
@@ -24,23 +18,36 @@ struct PostDetailView: View {
 
                 // Header
                 HStack {
-                    Image(currentPost.profileImage)
+                    Image(post.profileImage)        // "a2"/"a3"/"a4"
                         .resizable()
                         .scaledToFill()
                         .frame(width: 36, height: 36)
                         .clipShape(Circle())
 
-                    Text(currentPost.author).font(.subheadline).bold()
+                    Text(post.author)
+                        .font(.subheadline)
+                        .bold()
+
                     Spacer()
+
+                    // Report menu (post)
+                    Menu {
+                        Button(role: .destructive) {
+                            reportTarget = ("post", nil)
+                            showReport = true
+                        } label: { Label("Report Post", systemImage: "flag") }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(.secondary)
+                    }
                 }
 
                 // Text
-                Text(currentPost.text)
+                Text(post.text)
 
-                // Stats row
+                // Meta (same style you showed)
                 HStack(spacing: 22) {
-                    Label("\(currentPost.likes)", systemImage: "heart")
-                    Label("\(currentPost.comments.count)", systemImage: "text.bubble")
+                    Label("\(post.likes)", systemImage: post.likedByMe ? "heart.fill" : "heart")
+                    Label("\(post.comments.count)", systemImage: "text.bubble")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -48,101 +55,77 @@ struct PostDetailView: View {
                 Divider().padding(.vertical, 8)
 
                 // Comments
-                ForEach(currentPost.comments) { c in
-                    HStack(alignment: .top, spacing: 12) {
+                ForEach(post.comments) { c in
+                    HStack(alignment: .top, spacing: 10) {
                         Circle().fill(.gray.opacity(0.3))
                             .frame(width: 28, height: 28)
                             .overlay(Image(systemName: "person.fill").font(.footnote).foregroundStyle(.gray))
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(c.author).font(.subheadline).bold()
+                                Text(c.author).fontWeight(.semibold)
                                 Spacer()
-                                Text(c.createdAt, style: .time)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-
-                                // Delete (if you already had it)
-                                Button {
-                                    state.deleteComment(postID: currentPost.id, commentID: c.id)
+                                Menu {
+                                    // Delete comment (author or admin)
+                                    if c.author == auth.username || auth.isAdmin {
+                                        Button(role: .destructive) {
+                                            feedVM.deleteComment(postId: post.id, commentId: c.id)
+                                        } label: { Label("Delete Comment", systemImage: "trash") }
+                                    }
+                                    Button(role: .destructive) {
+                                        reportTarget = ("comment", c.id)
+                                        showReport = true
+                                    } label: { Label("Report Comment", systemImage: "flag") }
                                 } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundStyle(.red)
+                                    Image(systemName: "ellipsis").foregroundStyle(.secondary)
                                 }
-                                .buttonStyle(.plain)
-
-                                // REPORT comment
-                                Button {
-                                    commentToReport = c
-                                } label: {
-                                    Image(systemName: state.isCommentReported(c.id) ? "flag.fill" : "flag")
-                                        .foregroundStyle(state.isCommentReported(c.id) ? .orange : .secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(state.isCommentReported(c.id))
-                                .accessibilityLabel("Report comment")
                             }
-                            Text(c.text)
-                                .font(.body)
+                            Text(c.text).font(.subheadline)
                         }
                     }
                     .padding(.vertical, 6)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if c.author == auth.username || auth.isAdmin {
+                            Button(role: .destructive) {
+                                feedVM.deleteComment(postId: post.id, commentId: c.id)
+                            } label: { Label("Delete", systemImage: "trash") }
+                        }
+                    }
                 }
 
-                // Comment box
-                HStack(alignment: .center, spacing: 8) {
-                    Circle().fill(.gray.opacity(0.3)).frame(width: 28, height: 28)
-                        .overlay(Image(systemName: "person.fill").font(.footnote).foregroundStyle(.gray))
-
-                    TextField("Comment", text: $commentText)
+                // Add comment box
+                HStack {
+                    TextField("Write a comment…", text: $commentText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
-
                     Button("Send") {
-                        let t = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !t.isEmpty else { return }
-                        state.addComment(to: currentPost.id, text: t, actor: state.username)
+                        let trimmed = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        feedVM.addComment(postId: post.id, text: trimmed, actor: auth.username)
                         commentText = ""
                     }
                     .buttonStyle(.borderedProminent)
                 }
-                .padding(.top, 8)
             }
             .padding()
         }
         .navigationTitle("Post Detail")
-        // REPORT post (toolbar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showReportPostAlert = true
-                } label: {
-                    Image(systemName: state.isPostReported(currentPost.id) ? "flag.fill" : "flag")
-                }
-                .disabled(state.isPostReported(currentPost.id))
-                .accessibilityLabel("Report post")
-            }
-        }
-        // Confirm report post
-        .alert("Report this post?", isPresented: $showReportPostAlert) {
-            Button("Cancel", role: .cancel) {}
+        .alert("Report this \(reportTarget?.type ?? "")?", isPresented: $showReport) {
+            Button("Cancel", role: .cancel) { }
             Button("Report", role: .destructive) {
-                state.reportPost(id: currentPost.id)
+                guard let target = reportTarget else { return }
+                switch target.type {
+                case "post":
+                    feedVM.reportPost(roomId: room.id, postId: post.id, by: auth.username, reason: nil)
+                case "comment":
+                    if let cid = target.commentId {
+                        feedVM.reportComment(roomId: room.id, postId: post.id, commentId: cid, by: auth.username, reason: nil)
+                    }
+                default: break
+                }
+                reportTarget = nil
             }
         } message: {
-            Text("If this post is inappropriate, you can report it. Admins will review.")
-        }
-        // Confirm report comment
-        .alert("Report this comment?",
-               isPresented: Binding(get: { commentToReport != nil }, set: { if !$0 { commentToReport = nil } })) {
-            Button("Cancel", role: .cancel) {}
-            Button("Report", role: .destructive) {
-                if let c = commentToReport {
-                    state.reportComment(id: c.id)
-                }
-                commentToReport = nil
-            }
-        } message: {
-            Text("If this comment is inappropriate, you can report it. Admins will review.")
+            Text("This helps admins review inappropriate content.")
         }
     }
 }
